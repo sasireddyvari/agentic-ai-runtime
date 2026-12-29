@@ -61,7 +61,7 @@ flowchart TD
 
 Invalid or unauthorized tool calls, exhausted budgets and rejected fallback decisions terminate the decision. An uncertain tool outcome requires explicit reconciliation before resuming. LangGraph controls decision routing; SQLite is the durable execution checkpoint, not a LangGraph checkpointer.
 
-## Advantages and trade-offs
+## Execution design
 
 | Concern | Basic tool-calling loop | Adaptive runtime |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Invalid or unauthorized tool calls, exhausted budgets and rejected fallback deci
 | Tool safety | Model selects available tools | Allowlist, JSON Schema validation and optional authorization callback |
 | Recovery | Depends on application implementation | Persist intent and result; block automatic replay of uncertain tools |
 
-LangGraph already provides routing and orchestration primitives. This implementation combines them with explicit model admission, application-owned evaluation and a small persistent tool runtime. It is not intended as a replacement for LangGraph.
+LangGraph handles orchestration; the runtime adds explicit model admission, application-owned evaluation and persistent tool execution.
 
 ## Implemented capabilities
 
