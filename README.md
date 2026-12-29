@@ -131,7 +131,3 @@ Run `python -m benchmarks.routing` to compare an always-large baseline with adap
 After verifying a pending tool's outcome and ensuring the original worker has stopped, call `agent.reconcile(session_id, tool_call_id, result)` and resume using the original prompt. Optimistic checkpoint versions prevent stale writes.
 
 This is a local reference implementation. It does not guarantee exactly-once tool execution, hard latency deadlines, session-wide cost limits or calibrated confidence. Tool handlers remain responsible for authorization, input semantics, timeouts and idempotency. SQLite stores conversation data in plaintext; protect the file. The model adapter expects a Chat Completions endpoint supporting single tool calls. No live provider, load or distributed deployment testing is included.
-
-## License
-
-No explicit license file is present.
