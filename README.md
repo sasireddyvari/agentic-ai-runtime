@@ -1,6 +1,56 @@
 # Agentic AI Runtime
 
-A small Python runtime for tool-calling agents with persistent checkpoints, an explicit tool registry and bounded execution. SQLite stores the conversation and pending tool calls so completed work is not replayed on resume.
+A lightweight Python runtime for reliable tool-calling agents, with optional LangGraph-based adaptive routing. The execution layer persists tool intent and results in SQLite; the routing layer selects a deterministic answer, a smaller model or a stronger model using application-defined quality checks and budgets.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[User request] --> B[Agent runtime]
+    B --> C{Pending tool?}
+    C -->|Yes| R[Reconcile verified outcome]
+    R --> B
+    C -->|No| D[Load conversation and registered tools]
+    subgraph LG[LangGraph decision controller]
+        D --> P[Filter tools by policy]
+        P --> S[Deterministic shortcut]
+        S --> Q{Quality accepted?}
+        Q -->|No| M[Primary model]
+        M --> V[Validate decision and tool arguments]
+        V --> E{Quality accepted?}
+        E -->|No| F[Fallback model if budget permits]
+        F --> W[Validate decision and quality]
+        Q -->|Yes| G[Accepted decision]
+        E -->|Yes| G
+        W --> G
+    end
+    G --> H{Tool call or final answer?}
+    H -->|Tool call| I[Persist tool intent]
+    I --> J[Execute registered tool]
+    J --> K[Persist result]
+    K --> D
+    H -->|Final answer| L[Persist final response]
+    L --> N[Return answer]
+    I <--> DB[(SQLite checkpoints)]
+    K <--> DB
+    L <--> DB
+    B <--> DB
+```
+
+Invalid or unauthorized tool calls, exhausted budgets and rejected fallback decisions terminate the decision. An uncertain tool outcome requires explicit reconciliation before resuming. LangGraph controls decision routing; SQLite is the durable execution checkpoint, not a LangGraph checkpointer.
+
+## Advantages
+
+| Concern | Basic tool-calling loop | Adaptive runtime |
+| --- | --- | --- |
+| Model usage | One model for every decision | Deterministic shortcut, primary model, quality-gated fallback |
+| Cost | No admission control | Estimated per-decision cost budget |
+| Latency | No admission control | Estimated latency admission and elapsed-time check |
+| Quality | Accepts model output directly | Application-defined quality threshold |
+| Tool safety | Model selects available tools | Allowlist, JSON Schema validation and optional authorization callback |
+| Recovery | Depends on application implementation | Persist intent and result; block automatic replay of uncertain tools |
+
+LangGraph already provides routing and orchestration primitives. This implementation combines them with explicit model admission, application-owned evaluation and a small persistent tool runtime. It is not intended as a replacement for LangGraph.
 
 ## Quick start
 
@@ -9,17 +59,37 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
 python -m examples.basic_agent
+python -m examples.adaptive_agent
 python -m pytest -q
+python -m benchmarks.routing
 ```
 
-The example runs without an API key using a deterministic model and synthetic stock data. For a real model, install `.[openai]` and pass `OpenAIModel(OpenAI(timeout=30), model_name)` from `agent_runtime.openai_model` to `Agent`. Configure credentials through the environment.
+Examples use synthetic data and deterministic stand-ins for models, so no API key is required. Install `.[graph,openai]` to use adaptive routing with a real model. Construct `OpenAIModel(OpenAI(timeout=30), model_name)` and pass it to `ModelRoute`. Configure credentials through the environment.
 
-## Execution
+```python
+from agent_runtime import Agent, SQLiteStore
+from agent_runtime.router import AdaptiveRouter, ModelRoute, RoutingPolicy
 
-Model decision → registered tool → checkpoint intent → execute tool → checkpoint result → next decision.
+# small_model and large_model implement decide(messages, tools).
+# quality_check returns a task-specific score between 0 and 1.
+router = AdaptiveRouter(
+    primary=ModelRoute("small", small_model, 10, 200),
+    fallback=ModelRoute("large", large_model, 50, 800),
+    policy=RoutingPolicy(frozenset({"lookup"}), 100, 2000),
+    score=quality_check,
+)
+agent = Agent(router, tools, SQLiteStore("state.db"))
+answer = agent.run("session-1", "Look up the requested record")
+```
 
-The runtime never automatically retries a tool with an uncertain outcome. After verifying the outcome and ensuring the original worker is stopped, an operator can call `agent.reconcile(session_id, tool_call_id, result)` and resume with the original prompt. Optimistic checkpoint versions prevent stale writes.
+Route costs are caller-supplied estimates in millionths of a chosen currency unit, not token billing. Latency estimates are admission controls, not enforced timeouts. The budget applies to each model decision, not the entire agent session. Use provider and tool timeouts independently.
 
-## Scope
+## Benchmark
 
-This is a local reference implementation, not a distributed service. Tool handlers must enforce their own input validation, authorization, timeouts and idempotency. SQLite contains conversation data in plaintext; protect the file and avoid storing secrets. The model adapter expects a Chat Completions endpoint supporting single tool calls. No live provider or load testing is included.
+Run `python -m benchmarks.routing` to compare an always-large baseline with adaptive routing on a synthetic mix of known, easy and hard tasks. The script reports correctness, assumed model costs and local routing time. It does not establish real provider cost savings or accuracy.
+
+## Recovery and scope
+
+After verifying a pending tool's outcome and ensuring the original worker has stopped, call `agent.reconcile(session_id, tool_call_id, result)` and resume using the original prompt. Optimistic checkpoint versions prevent stale writes.
+
+This is a local reference implementation. It does not guarantee exactly-once tool execution, hard latency deadlines, session-wide cost limits or calibrated confidence. Tool handlers remain responsible for authorization, input semantics, timeouts and idempotency. SQLite stores conversation data in plaintext; protect the file. The model adapter expects a Chat Completions endpoint supporting single tool calls. No live provider, load or distributed deployment testing is included.
