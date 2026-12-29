@@ -2,7 +2,7 @@
 
 A deterministic-first, LLM-on-demand Python runtime for reliable tool-calling agents, with optional LangGraph-based adaptive routing. The execution layer persists tool intent and results in SQLite; the routing layer selects a deterministic answer, a smaller model or a stronger model using application-defined quality checks and budgets.
 
-**Status:** Local reference implementation, v0.2.0.
+**Version:** 0.2.0
 
 ## Problem and approach — deterministic-first, LLM-on-demand architecture
 
@@ -74,11 +74,13 @@ Invalid or unauthorized tool calls, exhausted budgets and rejected fallback deci
 
 LangGraph already provides routing and orchestration primitives. This implementation combines them with explicit model admission, application-owned evaluation and a small persistent tool runtime. It is not intended as a replacement for LangGraph.
 
-## Core capabilities
+## Implemented capabilities
 
-- Bounded agent execution, registered tools and SQLite checkpoints.
-- Optional LangGraph controller with deterministic shortcuts, quality-gated model escalation and estimated admission budgets.
-- JSON Schema validation, optional authorization and explicit recovery.
+- Designed a deterministic-first, LLM-on-demand execution architecture.
+- Implemented adaptive LangGraph model routing with quality thresholds and estimated cost and latency controls.
+- Developed persistent SQLite state management, bounded tool execution and explicit tool recovery.
+- Integrated JSON Schema argument validation, tool allowlists and configurable authorization.
+- Established automated runtime and routing tests, a Python CI matrix and reproducible synthetic benchmarks.
 
 ## Repository structure
 
@@ -124,10 +126,10 @@ Route costs are caller-supplied estimates in millionths of a chosen currency uni
 
 Run `python -m pytest -q` for runtime and routing tests. GitHub Actions runs the tests and examples on its configured Python matrix.
 
-Run `python -m benchmarks.routing` to compare an always-large baseline with adaptive routing on a synthetic mix of known, easy and hard tasks. The script reports correctness, assumed model costs and local routing time. It does not establish real provider cost savings or accuracy.
+Run `python -m benchmarks.routing` to compare an always-large baseline with adaptive routing on a synthetic mix of known, easy and hard tasks. The script reports correctness on synthetic tasks, assumed model costs and local routing time. These results are specific to the synthetic workload.
 
 ## Recovery and limitations
 
 After verifying a pending tool's outcome and ensuring the original worker has stopped, call `agent.reconcile(session_id, tool_call_id, result)` and resume using the original prompt. Optimistic checkpoint versions prevent stale writes.
 
-This is a local reference implementation. It does not guarantee exactly-once tool execution, hard latency deadlines, session-wide cost limits or calibrated confidence. Tool handlers remain responsible for authorization, input semantics, timeouts and idempotency. SQLite stores conversation data in plaintext; protect the file. The model adapter expects a Chat Completions endpoint supporting single tool calls. No live provider, load or distributed deployment testing is included.
+The runtime uses local SQLite persistence and does not guarantee exactly-once tool execution, hard latency deadlines, session-wide cost limits or calibrated confidence. Tool handlers remain responsible for authorization, input semantics, timeouts and idempotency. SQLite stores conversation data in plaintext; protect the file. The model adapter expects a Chat Completions endpoint supporting single tool calls.
