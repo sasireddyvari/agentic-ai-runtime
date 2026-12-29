@@ -2,7 +2,9 @@
 
 A deterministic-first, LLM-on-demand Python runtime for reliable tool-calling agents, with optional LangGraph-based adaptive routing. The execution layer persists tool intent and results in SQLite; the routing layer selects a deterministic answer, a smaller model or a stronger model using application-defined quality checks and budgets.
 
-## Deterministic-first, LLM-on-demand architecture
+**Status:** Local reference implementation, v0.2.0.
+
+## Problem and approach — deterministic-first, LLM-on-demand architecture
 
 An LLM is a reasoning component, not a replacement for every task. Use deterministic software for calculations, exact lookups, policy enforcement, data validation and known business rules. Invoke a language model only when the task requires interpretation, contextual reasoning or decisions over ambiguous inputs.
 
@@ -59,7 +61,7 @@ flowchart TD
 
 Invalid or unauthorized tool calls, exhausted budgets and rejected fallback decisions terminate the decision. An uncertain tool outcome requires explicit reconciliation before resuming. LangGraph controls decision routing; SQLite is the durable execution checkpoint, not a LangGraph checkpointer.
 
-## Advantages
+## Advantages and trade-offs
 
 | Concern | Basic tool-calling loop | Adaptive runtime |
 | --- | --- | --- |
@@ -72,7 +74,21 @@ Invalid or unauthorized tool calls, exhausted budgets and rejected fallback deci
 
 LangGraph already provides routing and orchestration primitives. This implementation combines them with explicit model admission, application-owned evaluation and a small persistent tool runtime. It is not intended as a replacement for LangGraph.
 
-## Quick start
+## Core capabilities
+
+- Bounded agent execution, registered tools and SQLite checkpoints.
+- Optional LangGraph controller with deterministic shortcuts, quality-gated model escalation and estimated admission budgets.
+- JSON Schema validation, optional authorization and explicit recovery.
+
+## Repository structure
+
+- `agent_runtime/` — execution loop, model adapter, routing and persistence.
+- `examples/` — offline examples.
+- `tests/` — runtime and routing tests.
+- `benchmarks/` — synthetic routing comparison.
+- `.github/workflows/ci.yml` — automated tests.
+
+## Installation and usage
 
 ```bash
 python -m venv .venv
@@ -104,12 +120,18 @@ answer = agent.run("session-1", "Look up the requested record")
 
 Route costs are caller-supplied estimates in millionths of a chosen currency unit, not token billing. Latency estimates are admission controls, not enforced timeouts. The budget applies to each model decision, not the entire agent session. Use provider and tool timeouts independently.
 
-## Benchmark
+## Testing and benchmarks
+
+Run `python -m pytest -q` for runtime and routing tests. GitHub Actions runs the tests and examples on its configured Python matrix.
 
 Run `python -m benchmarks.routing` to compare an always-large baseline with adaptive routing on a synthetic mix of known, easy and hard tasks. The script reports correctness, assumed model costs and local routing time. It does not establish real provider cost savings or accuracy.
 
-## Recovery and scope
+## Recovery and limitations
 
 After verifying a pending tool's outcome and ensuring the original worker has stopped, call `agent.reconcile(session_id, tool_call_id, result)` and resume using the original prompt. Optimistic checkpoint versions prevent stale writes.
 
 This is a local reference implementation. It does not guarantee exactly-once tool execution, hard latency deadlines, session-wide cost limits or calibrated confidence. Tool handlers remain responsible for authorization, input semantics, timeouts and idempotency. SQLite stores conversation data in plaintext; protect the file. The model adapter expects a Chat Completions endpoint supporting single tool calls. No live provider, load or distributed deployment testing is included.
+
+## License
+
+No explicit license file is present.
