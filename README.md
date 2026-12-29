@@ -1,6 +1,26 @@
 # Agentic AI Runtime
 
-A lightweight Python runtime for reliable tool-calling agents, with optional LangGraph-based adaptive routing. The execution layer persists tool intent and results in SQLite; the routing layer selects a deterministic answer, a smaller model or a stronger model using application-defined quality checks and budgets.
+A deterministic-first, LLM-on-demand Python runtime for reliable tool-calling agents, with optional LangGraph-based adaptive routing. The execution layer persists tool intent and results in SQLite; the routing layer selects a deterministic answer, a smaller model or a stronger model using application-defined quality checks and budgets.
+
+## Deterministic-first, LLM-on-demand architecture
+
+An LLM is a reasoning component, not a replacement for every task. Use deterministic software for calculations, exact lookups, policy enforcement, data validation and known business rules. Invoke a language model only when the task requires interpretation, contextual reasoning or decisions over ambiguous inputs.
+
+- **Deterministic first:** return a validated direct answer when an application-defined shortcut can resolve the request.
+- **LLM on demand:** use the primary model only when the shortcut cannot meet the quality threshold.
+- **Escalate selectively:** invoke the fallback model only if the primary decision fails the quality gate and the remaining estimated budget permits it.
+- **Keep execution deterministic:** enforce tool permissions and schema validation in code; persist intent before executing tools and reconcile uncertain outcomes before resuming.
+
+This separation makes decisions easier to test and audit, avoids unnecessary model calls and keeps critical execution rules outside the model. Quality checks must be defined by the application; model confidence alone is not evidence of correctness.
+
+| Task | Execution approach |
+| --- | --- |
+| Exact record lookup, calculation or status check | Deterministic code or registered tool |
+| Unstructured request interpretation | LLM when needed |
+| Ambiguous reasoning | Primary model, then quality-gated fallback |
+| Authorization, validation and state recovery | Deterministic controls |
+
+The current shortcut interface returns a final answer directly. Deterministic tool execution is handled by registered handlers; it is not a separate model-free tool-routing graph in this version.
 
 ## Architecture
 
